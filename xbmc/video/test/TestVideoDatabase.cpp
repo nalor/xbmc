@@ -3077,6 +3077,36 @@ TEST_F(TestVideoDatabase, SetFileForMediaRepointsAnExtra)
   EXPECT_EQ(art["thumb"], "thumb.jpg");
 }
 
+TEST_F(TestVideoDatabase, SetFileForMediaKeepsSettingsOfAKnownDiscPlaylist)
+{
+  const int idMovie{AddMovie("/movies/Movie (2020)/movie.mkv")};
+  ASSERT_GT(idMovie, 0);
+
+  const std::string disc{"/movies/Movie (2020)/Extras/Disc 1/BDMV/index.bdmv"};
+  ASSERT_GT(AddAsset(idMovie, disc, VideoAssetType::EXTRA, "Disc 1", VideoAssetTypeOwner::AUTO), 0);
+  const int oldFile{m_db.GetVideoVersionInfo(disc).m_idFile};
+  ASSERT_GT(oldFile, 0);
+
+  const std::string playlist{URIUtils::GetBlurayPlaylistPath(disc, 12)};
+  const int knownFile{m_db.AddFile(playlist)};
+  ASSERT_GT(knownFile, 0);
+
+  CVideoSettings stored;
+  stored.m_ViewMode = ViewModeStretch16x9;
+  m_db.SetVideoSettings(knownFile, stored);
+  m_db.SetVideoSettings(oldFile, CVideoSettings{});
+
+  m_db.BeginTransaction();
+  const int newFile{m_db.SetFileForMedia(playlist, VideoDbContentType::MOVIES, idMovie,
+                                         CVideoDatabase::FileRecord{.m_idFile = oldFile})};
+  m_db.CommitTransaction();
+  ASSERT_GT(newFile, 0);
+
+  CVideoSettings kept;
+  ASSERT_TRUE(m_db.GetVideoSettings(newFile, kept));
+  EXPECT_EQ(ViewModeStretch16x9, kept.m_ViewMode);
+}
+
 // The search's path for an extra ends in its file id, so the extra is played from its file
 TEST_F(TestVideoDatabase, AnExtraFoundBySearchPlaysItsFile)
 {
